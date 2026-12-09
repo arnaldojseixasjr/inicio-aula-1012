@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sala de Crise: Operação Deploy Sem Caos</title>
+<style>
+  :root{
+    --bg:#eef2f7; --bg2:#f7fafc;
+    --card:#ffffff; --line:#e2e8f0; --line2:#cbd5e1;
+    --ink:#0f172a; --muted:#475569; --soft:#64748b;
+    --blue:#2563eb; --blue-d:#1d4ed8; --blue-bg:#eff6ff;
+    --emerald:#10b981; --emerald-d:#059669; --emerald-bg:#ecfdf5;
+    --red:#ef4444; --red-bg:#fef2f2;
+    --amber:#f59e0b; --amber-bg:#fffbeb;
+    --term:#0b1220; --term-ink:#e2e8f0; --term-add:#4ade80; --term-del:#f87171; --term-mut:#fbbf24; --term-dim:#64748b;
+    --radius:14px; --shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06);
+    --shadow-lg:0 4px 12px rgba(15,23,42,.08),0 20px 50px rgba(15,23,42,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"Noto Sans",sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%,#dbeafe 0%,rgba(219,234,254,0) 60%),radial-gradient(900px 500px at -10% 110%,#d1fae5 0%,rgba(209,250,229,0) 55%),var(--bg);
+    color:var(--ink);min-height:100vh;line-height:1.5;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:980px;margin:0 auto;padding:clamp(16px,3vw,28px) clamp(14px,3vw,28px) 56px}
+  /* Header */
+  header.mission{
+    background:linear-gradient(135deg,#ffffff 0%,#f8fafc 100%);
+    border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:clamp(16px,3vw,22px);position:relative;overflow:hidden;
+  }
+  header.mission::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:linear-gradient(180deg,var(--blue),var(--emerald))}
+  .mission-top{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-start}
+  .mission-titles h1{font-size:clamp(1.25rem,3.4vw,1.7rem);margin:0 0 4px;letter-spacing:-.01em;font-weight:800}
+  .mission-titles h1 .pipe{color:var(--blue)}
+  .mission-titles p{margin:0;color:var(--muted);font-size:clamp(.82rem,2.2vw,.95rem);max-width:60ch}
+  .badge-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .tag{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 10px;border-radius:999px;background:var(--blue-bg);color:var(--blue-d);border:1px solid #bfdbfe}
+  .tag.warn{background:var(--amber-bg);color:#b45309;border-color:#fde68a}
+  /* Status bar */
+  .locks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+  .lock{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);font-weight:700;font-size:.85rem;transition:all .25s}
+  .lock .ic{font-size:1.05rem;line-height:1}
+  .lock .lbl{display:flex;flex-direction:column;line-height:1.15}
+  .lock .lbl small{font-weight:600;color:var(--soft);font-size:.66rem;letter-spacing:.04em;text-transform:uppercase}
+  .lock.active{border-color:var(--blue);background:var(--blue-bg);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .lock.active .lbl small{color:var(--blue-d)}
+  .lock.done{border-color:var(--emerald);background:var(--emerald-bg)}
+  .lock.done .lbl small{color:var(--emerald-d)}
+  .lock.done .ic{filter:none}
+  /* Timer */
+  .controls{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .timer{display:inline-flex;align-items:center;gap:8px;font-family:"SFMono-Regular",Menlo,Consolas,monospace;font-weight:700;font-size:1.05rem;background:#0f172a;color:#e2e8f0;padding:7px 12px;border-radius:8px;border:1px solid #1e293b}
+  .timer .dot{width:8px;height:8px;border-radius:50%;background:var(--soft);box-shadow:0 0 0 0 rgba(239,68,68,0)}
+  .timer.running .dot{background:var(--emerald);animation:pulse 1.6s infinite}
+  .timer.done .dot{background:var(--red)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,.5)}70%{box-shadow:0 0 0 7px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
+  .btn{font:inherit;font-weight:700;cursor:pointer;border-radius:9px;padding:9px 14px;border:1px solid var(--line2);background:#fff;color:var(--ink);transition:all .15s}
+  .btn:hover{background:var(--bg2);border-color:var(--soft)}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.primary:hover{background:var(--blue-d);border-color:var(--blue-d)}
+  .btn.emerald{background:var(--emerald);border-color:var(--emerald);color:#fff}
+  .btn.emerald:hover{background:var(--emerald-d)}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .meta-strip{font-size:.78rem;color:var(--soft);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+  .meta-strip b{color:var(--ink)}
+  /* Incident card */
+  main{margin-top:18px}
+  .incident{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .incident-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#fff,#fbfdff)}
+  .incident-head .num{font-family:"SFMono-Regular",Menlo,Consolas,monospace;background:#0f172a;color:#93c5fd;width:38px;height:38px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:.95rem;flex:none}
+  .incident-head .ttl{font-weight:800;font-size:clamp(1rem,2.6vw,1.18rem);letter-spacing:-.01em}
+  .incident-head .ttl small{display:block;font-weight:600;color:var(--soft);font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;margin-bottom:1px}
+  .incident-head .sev{margin-left:auto;font-size:.7rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:5px 10px;border-radius:999px;background:var(--red-bg);color:#b91c1c;border:1px solid #fecaca;flex:none}
+  .incident-body{padding:18px}
+  .ev-label{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:0 0 8px}
+  /* Terminal/evidence block */
+  .term{background:var(--term);color:var(--term-ink);border-radius:11px;border:1px solid #1e293b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.02);overflow:hidden}
+  .term-bar{display:flex;align-items:center;gap:7px;padding:9px 12px;background:#0a0f1d;border-bottom:1px solid #1e293b}
+  .term-bar .d{width:11px;height:11px;border-radius:50%;background:#334155}
+  .term-bar .d.r{background:#ef4444}.term-bar .d.y{background:#f59e0b}.term-bar .d.g{background:#10b981}
+  .term-bar .fname{margin-left:6px;font-family:"SFMono-Regular",Menlo,Consolas,monospace;font-size:.74rem;color:var(--term-dim)}
+  pre.term-code{margin:0;padding:13px 14px;overflow-x:auto;font-family:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;font-size:clamp(.74rem,1.9vw,.84rem);line-height:1.62;white-space:pre}
+  .term-code .add{color:var(--term-add)}
+  .term-code .del{color:var(--term-del)}
+  .term-code .mut{color:var(--term-mut)}
+  .term-code .dim{color:var(--term-dim)}
+  .term-code .hd{color:#93c5fd}
+  .term-code .err{color:#fca5a5;font-weight:700}
+  .term-code .ok{color:#86efac;font-weight:700}
+  .term-code .warn{color:#fcd34d}
+  .question{margin:18px 0 4px;font-weight:700;font-size:clamp(.95rem,2.4vw,1.05rem)}
+  .question .ic{color:var(--blue)}
+  .hint-bar{margin:10px 0 0;font-size:.82rem;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
+  .hint-bar .hi{flex:none;margin-top:1px}
+  /* Action options */
+  .options{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+  .opt{position:relative;text-align:left;background:var(--bg2);border:1.5px solid var(--line);border-radius:12px;padding:14px 15px;cursor:pointer;transition:transform .12s,border-color .15s,background .15s,box-shadow .15s;font:inherit;color:var(--ink);display:flex;gap:12px;align-items:flex-start}
+  .opt:hover{border-color:var(--blue);background:#fff;box-shadow:0 4px 14px rgba(37,99,235,.10);transform:translateY(-1px)}
+  .opt:active{transform:translateY(0)}
+  .opt .pick{flex:none;width:30px;height:30px;border-radius:8px;background:#fff;border:1.5px solid var(--line2);display:grid;place-items:center;font-weight:800;font-size:.85rem;color:var(--soft)}
+  .opt:hover .pick{border-color:var(--blue);color:var(--blue)}
+  .opt .body{flex:1;min-width:0}
+  .opt .role{font-weight:800;font-size:.92rem;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .opt .role .plus{color:var(--soft);font-weight:700}
+  .opt .role .res{color:var(--blue-d);font-size:.82rem;font-weight:700;background:var(--blue-bg);padding:2px 8px;border-radius:999px;border:1px solid #bfdbfe}
+  .opt .desc{font-size:.8rem;color:var(--muted);margin-top:4px;line-height:1.45}
+  .opt.wrong{border-color:var(--red);background:var(--red-bg);animation:shake .42s cubic-bezier(.36,.07,.19,.97) both}
+  .opt.wrong .pick{border-color:var(--red);color:var(--red);background:#fff}
+  .opt.right{border-color:var(--emerald);background:var(--emerald-bg)}
+  .opt.right .pick{border-color:var(--emerald);color:var(--emerald);background:#fff}
+  .opt.used-wrong{opacity:.6;cursor:not-allowed;border-style:dashed}
+  .opt.used-wrong:hover{transform:none;box-shadow:none;border-color:var(--red)}
+  @keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
+  /* Feedback */
+  .feedback{margin-top:14px;border-radius:11px;padding:13px 15px;font-size:.86rem;border:1px solid;display:none;animation:fade .3s ease}
+  .feedback.show{display:block}
+  .feedback.err{background:var(--red-bg);border-color:#fecaca;color:#991b1b}
+  .feedback.ok{background:var(--emerald-bg);border-color:#a7f3d0;color:#065f46}
+  .feedback .t{font-weight:800;display:flex;align-items:center;gap:7px;margin-bottom:3px}
+  @keyframes fade{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  /* Diagnosis */
+  .diagnosis{margin-top:16px;background:linear-gradient(180deg,#f0fdf4,#ffffff);border:1.5px solid #a7f3d0;border-radius:12px;padding:16px 18px;display:none;animation:fade .35s ease}
+  .diagnosis.show{display:block}
+  .diagnosis h3{margin:0 0 8px;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--emerald-d);display:flex;align-items:center;gap:7px}
+  .diagnosis h3 .check{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--emerald);color:#fff;font-size:.7rem}
+  .diagnosis p{margin:0 0 10px;font-size:.9rem;color:var(--ink)}
+  .diagnosis p:last-child{margin-bottom:0}
+  .diagnosis .concept{font-weight:700;color:var(--emerald-d)}
+  .diagnosis .key{display:inline-block;background:#fff;border:1px solid #a7f3d0;color:#065f46;font-family:"SFMono-Regular",Menlo,Consolas,monospace;font-size:.78rem;padding:1px 7px;border-radius:6px;margin:0 1px}
+  .next-row{margin-top:16px;display:flex;justify-content:flex-end;gap:10px}
+  /* Victory */
+  .victory{display:none;animation:fade .5s ease}
+  .victory.show{display:block}
+  .victory-card{background:linear-gradient(135deg,#ffffff,#f0fdf4);border:1.5px solid #a7f3d0;border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:clamp(20px,4vw,32px);text-align:center;position:relative;overflow:hidden}
+  .victory-card::after{content:"";position:absolute;inset:auto -40% -60% auto;width:80%;height:80%;background:radial-gradient(closest-side,rgba(16,185,129,.16),transparent 70%);pointer-events:none}
+  .victory-card .ok-big{font-size:clamp(2.4rem,9vw,3.4rem);line-height:1}
+  .victory-card h2{margin:8px 0 4px;font-size:clamp(1.4rem,4vw,2rem);letter-spacing:-.02em}
+  .victory-card .sub{color:var(--muted);margin:0 0 18px;font-size:clamp(.9rem,2.4vw,1rem)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:11px;padding:14px 8px}
+  .stat .v{font-size:clamp(1.3rem,4vw,1.7rem);font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+  .stat .v.blue{color:var(--blue-d)}.stat .v.em{color:var(--emerald-d)}.stat .v.am{color:#b45309}
+  .stat .k{font-size:.72rem;color:var(--soft);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin-top:2px}
+  /* Timeline */
+  .tl-wrap{margin-top:22px;text-align:left}
+  .tl-title{font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:800;margin:0 0 14px;text-align:center}
+  .timeline{position:relative;padding:8px 0 4px}
+  .timeline .line{position:absolute;left:14px;right:14px;top:26px;height:3px;background:linear-gradient(90deg,var(--blue),var(--emerald));border-radius:3px;z-index:0}
+  .tl-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;position:relative;z-index:1}
+  .tl-step{text-align:center;padding:0 4px}
+  .tl-step .node{width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--blue);color:var(--blue-d);display:grid;place-items:center;font-weight:800;font-size:.82rem;margin:0 auto 10px;box-shadow:0 0 0 4px #fff}
+  .tl-step.now .node{border-color:var(--emerald);color:#fff;background:var(--emerald);animation:pulse 2s infinite}
+  .tl-step .when{font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--soft)}
+  .tl-step .what{font-size:.78rem;font-weight:700;color:var(--ink);margin-top:3px;line-height:1.3}
+  .tl-step .det{font-size:.7rem;color:var(--muted);margin-top:2px;line-height:1.3}
+  .tl-step.now .when{color:var(--emerald-d)}
+  .victory .restart-row{margin-top:18px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+  /* responsive */
+  @media(max-width:720px){
+    .options{grid-template-columns:1fr}
+    .locks{grid-template-columns:repeat(2,1fr)}
+    .tl-steps{grid-template-columns:repeat(2,1fr);gap:18px 8px}
+    .timeline .line{display:none}
+    .stats{grid-template-columns:1fr}
+    .mission-top{flex-direction:column}
+    .badge-row{justify-content:flex-start}
+  }
+  .foot{text-align:center;color:var(--soft);font-size:.74rem;margin-top:18px}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER / MISSION PANEL -->
+  <header class="mission">
+    <div class="mission-top">
+      <div class="mission-titles">
+        <h1>Sala de Crise <span class="pipe">|</span> Operação Deploy Sem Caos</h1>
+        <p>Destrave os 4 bloqueios causados por um Agente Generalista para liberar o pipeline.</p>
+      </div>
+      <div class="badge-row">
+        <span class="tag">Mini Escape Room Técnico</span>
+        <span class="tag warn">Severidade: Pipeline Bloqueado</span>
+      </div>
+    </div>
+
+    <div class="locks" id="locks">
+      <div class="lock active" data-lock="0"><span class="ic">🔒</span><span class="lbl"><small>Cadeado 01</small>Invasor de Arquivos</span></div>
+      <div class="lock" data-lock="1"><span class="ic">🔒</span><span class="lbl"><small>Cadeado 02</small>Prompt Fantasma</span></div>
+      <div class="lock" data-lock="2"><span class="ic">🔒</span><span class="lbl"><small>Cadeado 03</small>Amnésico de Contexto</span></div>
+      <div class="lock" data-lock="3"><span class="ic">🔒</span><span class="lbl"><small>Cadeado 04</small>Tela Sem Alma</span></div>
+    </div>
+
+    <div class="controls">
+      <div class="timer" id="timer" title="Cronômetro da missão"><span class="dot"></span><span id="timerTxt">10:00</span></div>
+      <button class="btn primary" id="timerBtn">Iniciar</button>
+      <div class="meta-strip">
+        <span>Tentativas: <b id="attempts">0</b></span>
+        <span>Destravados: <b id="solved">0</b>/4</span>
+        <span id="liveStatus">Aguardando início…</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- INCIDENT AREA -->
+  <main>
+    <div id="incidentArea"></div>
+
+    <!-- VICTORY -->
+    <section class="victory" id="victory">
+      <div class="victory-card">
+        <div class="ok-big">🔓</div>
+        <h2>Deploy Liberado!</h2>
+        <p class="sub">Pipeline destravado. A orquestração de especialistas venceu o caos do agente generalista.</p>
+
+        <div class="stats">
+          <div class="stat"><div class="v blue" id="vTime">--:--</div><div class="k">Tempo gasto</div></div>
+          <div class="stat"><div class="v am" id="vAttempts">0</div><div class="k">Tentativas totais</div></div>
+          <div class="stat"><div class="v em" id="vEff">--</div><div class="k">Eficiência</div></div>
+        </div>
+
+        <div class="tl-wrap">
+          <p class="tl-title">Mapa de Evolução da Disciplina</p>
+          <div class="timeline">
+            <div class="line"></div>
+            <div class="tl-steps">
+              <div class="tl-step">
+                <div class="node">1</div>
+                <div class="when">Aulas 01–02</div>
+                <div class="what">Engenharia de Prompt + <code>SPEC.md</code></div>
+                <div class="det">Fundamentos: requisitos ancorados em spec.</div>
+              </div>
+              <div class="tl-step">
+                <div class="node">2</div>
+                <div class="when">Aula 03</div>
+                <div class="what">Memória Persistente + Ferramentas (MCP)</div>
+                <div class="det">Estado real do projeto sob consulta.</div>
+              </div>
+              <div class="tl-step now">
+                <div class="node">3</div>
+                <div class="when">Aula 04 · Hoje</div>
+                <div class="what">Papéis Especializados + Tasks + Skills</div>
+                <div class="det">Orquestrador · Back-end · Front-end + Google Stitch</div>
+              </div>
+              <div class="tl-step">
+                <div class="node">4</div>
+                <div class="when">Próximos passos</div>
+                <div class="what">Orquestração multiagente em produção</div>
+                <div class="det">Especialistas coordenados liberam o deploy.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="restart-row">
+          <button class="btn emerald" id="restartBtn">Reiniciar Missão</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <p class="foot">Dinâmica de quebra-gelo · IA Generativa Aplicada ao Desenvolvimento · Sala de Crise v1.0</p>
+</div>
+
+<script>
+/* ============================================================
+   Sala de Crise: Operação Deploy Sem Caos
+   Mini Escape Room Técnico — 4 cadeados, sequência obrigatória
+   ============================================================ */
+
+// ---- Estado do jogo ----
+const TOTAL_LOCKS = 4;
+const DURATION = 10 * 60; // 10:00 em segundos
+let state = {
+  current: 0,
+  solved: [false,false,false,false],
+  attempts: 0,        // total de tentativas (cliques em opção)
+  wrongs: 0,          // erros
+  started: false,
+  running: false,
+  ended: false,
+  remaining: DURATION,
+  startTs: 0,
+  elapsedAtEnd: 0,
+  wrongPicks: new Set(), // opções já erradas no cadeado atual
+  lockWrongPicks: [[],[],[],[]], // histórico por cadeado
+  lockAttempts: [0,0,0,0]
+};
+
+// ---- Definição dos 4 incidentes ----
+const INCIDENTS = [
+  {
+    num:"01",
+    title:"O Invasor de Arquivos",
+    sev:"Build Quebrada",
+    evidence:
+`<span class="hd">$</span> agente generalista run --task "Crie a rota POST /despesas no servidor"
+<span class="dim">→ 1 turno · 6 arquivos tocados · 2 com regressão</span>
+
+<span class="dim">Prompt enviado:</span> "Crie a rota POST /despesas no servidor"
+<span class="dim">Arquivos modificados pelo Agente Generalista:</span>
+<span class="add">+ backend/routes/despesas.js            (criado · OK)</span>
+<span class="add">+ backend/controllers/despesa.js        (criado · OK)</span>
+<span class="mut">~ frontend/styles/global.css            (48 linhas sobrescritas)</span>
+<span class="mut">~ frontend/components/Navbar.jsx        (refatorado sem critério)</span>
+<span class="del">- frontend/styles/global.css:12-60      (layout quebrado!)</span>
+
+<span class="err">✗ build:fail</span>  Layout quebrado em 3 telas · CI vermelho
+<span class="warn">!</span> A rota funcionou, mas o CSS global foi invadido.`,
+    question:"Qual especialista e recurso você aciona para destravar este incidente?",
+    options:[
+      { role:"Agente Generalista", res:"Skill de auto-fix", desc:"Pedir ao próprio generalista que conserte tudo o que quebrou em sequência.", correct:false, hintErr:"O generalista já provou que invade arquivos fora de seu foco. 'Auto-fix' apenas remenda o dano — a causa raiz (falta de escopo) permanece e o próximo turno voltará a quebrar o CSS." },
+      { role:"Back-end Specialist", res:"Tasks + Skill de escopo", desc:"Especialista de back-end com Tasks que definem exatamente quais arquivos ele pode tocar.", correct:true, hintErr:null },
+      { role:"Front-end Specialist", res:"Skill de CSS recovery", desc:"Mandar o especialista de front-end reverter o global.css quebrado.", correct:false, hintErr:"Isso conserta o sintoma, não a causa. O deploy continua travado porque o generalista seguirá invadindo arquivos a cada turno — você fica preso num ciclo de correção." },
+      { role:"Orchestrator", res:"Skill de code review", desc:"Um orquestrador que revisa o diff e barra alterações fora de escopo.", correct:false, hintErr:"Code review detecta a invasão, mas não a executa corretamente. Você precisa de um especialista que produza a rota dentro de um escopo fechado — review é governança, não execução." }
+    ],
+    diagnosisTitle:"Diagnóstico Arquitetural",
+    diagnosis:[
+      "<span class='concept'>Conceito: Escopo de Arquivos por Especialista.</span> Um Agente Generalista tenta resolver tudo em um único turno e, sem fronteiras, edita qualquer arquivo que 'pareça útil' — inclusive CSS que não deveria tocar.",
+      "O <span class='concept'>Back-end Specialist</span> opera sobre um conjunto fechado de arquivos (definido em <span class='key'>Tasks</span>), e uma <span class='key'>Skill de escopo</span> bloqueia gravação fora da lista permitida. A rota <code>POST /despesas</code> é criada; o <code>global.css</code> permanece intocado.",
+      "<span class='concept'>Lição da disciplina:</span> especialização + escopo evita regressão. É o salto da Aula 01 (prompt solto) para a Aula 04 (papéis especializados com Tasks e Skills)."
+    ],
+    nextLabel:"Próximo Cadeado →"
+  },
+  {
+    num:"02",
+    title:"O Prompt Fantasma",
+    sev:"Contrato Instável",
+    evidence:
+`<span class="hd">$</span> for i in 1 2 3; do curl -s -X POST /despesas -H "Content-Type: application/json" -d '{"fornecedor":"Alfa","valor":120}'; echo; done
+
+<span class="err">HTTP 422 · Unprocessable Entity</span>
+{ "erro": "campo 'descricao' é obrigatório" }   <span class="dim"># chamada 1</span>
+{ "erro": "campo 'categoria' é obrigatório" }   <span class="dim"># chamada 2</span>
+{ "erro": "campo 'data' é obrigatória" }        <span class="dim"># chamada 3</span>
+
+<span class="warn">!</span> O mesmo payload gera 3 respostas diferentes.
+<span class="dim">Requisitos?</span> <span class="err">nenhum SPEC.md encontrado no repositório.</span>`,
+    question:"Qual especialista e recurso você aciona para destravar este incidente?",
+    options:[
+      { role:"Agente Generalista", res:"Prompt 'seja cuidadoso'", desc:"Reescrever o prompt pedindo atenção aos campos obrigatórios.", correct:false, hintErr:"Sem um SPEC ancorando os requisitos, o generalista continua 'inventando' campos a cada execução. Prompting mais cuidadoso não substitui contrato — a divergência volta no próximo turno." },
+      { role:"Back-end Specialist", res:"Skill de validação de schema", desc:"Adicionar validação rigorosa de schema na rota.", correct:false, hintErr:"Validação torna o erro consistente, mas não decide quais campos são obrigatórios. Você padroniza o 422 sem resolver qual é o contrato certo — o front-end continua sem saber o que enviar." },
+      { role:"Orchestrator", res:"SPEC.md + Tasks", desc:"Um orquestrador que parte do SPEC.md e distribui Tasks alinhadas ao contrato.", correct:true, hintErr:null },
+      { role:"Front-end Specialist", res:"Skill de mock de API", desc:"Criar mocks no front-end para tolerar respostas variáveis.", correct:false, hintErr:"Mockar é adaptar-se ao caos, não resolvê-lo. O back-end continua divergente e o deploy real (sem mock) segue quebrado. A causa raiz é a ausência de contrato." }
+    ],
+    diagnosisTitle:"Diagnóstico Arquitetural",
+    diagnosis:[
+      "<span class='concept'>Conceito: Âncora de Requisitos.</span> Sem <span class='key'>SPEC.md</span>, o agente hallucina o modelo de dados a cada turno — por isso o mesmo payload devolve campos obrigatórios distintos.",
+      "O <span class='concept'>Orchestrator</span> lê o SPEC, extrai o contrato da entidade <code>Despesa</code> e gera <span class='key'>Tasks</span> consistentes para back-end e front-end. Ambos passam a operar sobre a mesma fonte de verdade.",
+      "<span class='concept'>Lição da disciplina:</span> é exatamente o <span class='key'>SPEC.md</span> das Aulas 01–02 ganhando vida como contrato distribuído pelo Orquestrador na Aula 04."
+    ],
+    nextLabel:"Próximo Cadeado →"
+  },
+  {
+    num:"03",
+    title:"O Amnésico de Contexto",
+    sev:"Banco Corrompido",
+    evidence:
+`<span class="hd">$</span> agente run --task "Crie a entidade Despesa no banco"
+<span class="dim">→ o agente não consulta o estado atual do projeto</span>
+
+<span class="hd">$</span> psql -c "\\d despesas"
+<span class="warn">!</span> Relation "despesas" já existia (migrada na sprint anterior)
+<span class="err">✗ migration duplicate</span>  tabela recriada · 1.420 registros perdidos
+
+<span class="dim">Histórico ignorado pelo agente:</span>
+<span class="del">- 2025-11-20  migrations/0023_despesas.sql   (já aplicada)</span>
+<span class="err">✗ rollback:fail</span>  sem memória do schema anterior`,
+    question:"Qual especialista e recurso você aciona para destravar este incidente?",
+    options:[
+      { role:"Agente Generalista", res:"Skill 'ler README'", desc:"Instruir o generalista a ler o README antes de migrar.", correct:false, hintErr:"O README é documentação estática — quase sempre defasada em relação ao schema real. Ele não evita a duplicação porque não reflete o estado vivo do banco." },
+      { role:"Orchestrator", res:"Skill de checklist de migrations", desc:"Um checklist que o orquestrador percorre antes de migrar.", correct:false, hintErr:"Checklist é governança de processo, mas o agente ainda não enxerga o banco real. Sem uma ferramenta que consulta o estado, o checklist vira papelada e a duplicação ocorre do mesmo jeito." },
+      { role:"Back-end Specialist", res:"MCP (memória/ferramentas)", desc:"Especialista de back-end com MCP que consulta o schema real antes de agir.", correct:true, hintErr:null },
+      { role:"Front-end Specialist", res:"Skill de snapshot de tela", desc:"Capturar a tela atual para entender o estado do sistema.", correct:false, hintErr:"Snapshot de tela é irrelevante para o banco de dados. O problema não é visual — é ausência de acesso ao estado persistente do schema. Escolha errada de domínio." }
+    ],
+    diagnosisTitle:"Diagnóstico Arquitetural",
+    diagnosis:[
+      "<span class='concept'>Conceito: Estado Compartilhado via MCP.</span> Sem memória/ferramentas, o agente age como se o projeto começasse agora — recria o que já existe e destrói dados.",
+      "O <span class='concept'>Back-end Specialist</span> com <span class='key'>MCP</span> consulta o schema atual (<code>\\d despesas</code>), lê o histórico de migrations e só aplica o que falta. O agente passa de 'amnésico' para contextualizado.",
+      "<span class='concept'>Lição da disciplina:</span> é a continuação direta da Aula 03 (Memória Persistente e Ferramentas/MCP), agora integrada ao especialista de back-end."
+    ],
+    nextLabel:"Próximo Cadeado →"
+  },
+  {
+    num:"04",
+    title:"A Tela Sem Alma",
+    sev:"UI Fora de Padrão",
+    evidence:
+`<span class="hd">$</span> preview --component DespesaForm
+<span class="dim">→ renderizado pelo Back-end Specialist (fora do domínio dele)</span>
+
+<span class="err">✗ preview:broken</span>
+ ┌───────────────────────────────────────┐
+ │  [label] [input_______]               │   <span class="dim">sem grid · sem espaçamento</span>
+ │  [label][input____]                   │   <span class="dim">alinhamento aleatório</span>
+ │  [btn]  [btn]   [btn]                 │   <span class="dim">3 estilos de botão</span>
+ │     valor: <span class="err">R$ ???? </span>                 │   <span class="dim">formatação ausente</span>
+ └───────────────────────────────────────┘
+<span class="warn">!</span> sem design system · sem responsividade · sem tokens`,
+    question:"Qual especialista e recurso você aciona para destravar este incidente?",
+    options:[
+      { role:"Back-end Specialist", res:"Skill de template Bootstrap", desc:"O próprio back-end aplica um template Bootstrap genérico.", correct:false, hintErr:"Você continua com o especialista errado no domínio errado. Template genérico não cria coerência com o restante do produto — apenas disfarça o problema de papéis." },
+      { role:"Agente Generalista", res:"Skill de copy-paste de UI", desc:"O generalista cola trechos de UI de exemplos da internet.", correct:false, hintErr:"Copy-paste gera uma colcha de retalhos sem design system nem responsividade. Continua sem alma — e sem um executor front-end, nada garante consistência." },
+      { role:"Orchestrator", res:"Skill de design tokens", desc:"O orquestrador define tokens de cor e espaçamento.", correct:false, hintErr:"Tokens são a régua, mas alguém precisa aplicá-los na UI. Sem um Front-end Specialist executando, os tokens ficam no papel e a tela segue quebrada." },
+      { role:"Front-end Specialist", res:"Google Stitch", desc:"Especialista de front-end usando Google Stitch para gerar UI coerente.", correct:true, hintErr:null }
+    ],
+    diagnosisTitle:"Diagnóstico Arquitetural",
+    diagnosis:[
+      "<span class='concept'>Conceito: Domínio + Ferramenta de Design.</span> O Back-end Specialist fora de seu domínio produz UI sem alma — sem grid, sem tokens, sem responsividade.",
+      "O <span class='concept'>Front-end Specialist</span> com <span class='key'>Google Stitch</span> gera a interface a partir de um design system coerente: espaçamentos, tipografia e componentes alinhados ao produto.",
+      "<span class='concept'>Lição da disciplina:</span> fecha o arco da Aula 04 — Orquestrador, Back-end e Front-end especializados, este último potenciado por uma Skill de geração de UI (Google Stitch)."
+    ],
+    nextLabel:"Finalizar Deploy →"
+  }
+];
+
+// ---- Referências DOM ----
+const locksEl = document.getElementById('locks');
+const incidentArea = document.getElementById('incidentArea');
+const timerEl = document.getElementById('timer');
+const timerTxt = document.getElementById('timerTxt');
+const timerBtn = document.getElementById('timerBtn');
+const attemptsEl = document.getElementById('attempts');
+const solvedEl = document.getElementById('solved');
+const liveStatus = document.getElementById('liveStatus');
+const victory = document.getElementById('victory');
+
+// ---- Utilidades ----
+function fmt(sec){ sec=Math.max(0,Math.floor(sec)); const m=Math.floor(sec/60), s=sec%60; return String(m).padStart(2,'0')+":"+String(s).padStart(2,'0'); }
+
+function setLockState(i,cls){
+  const el = locksEl.children[i];
+  el.classList.remove('active','done');
+  const lbl = el.querySelector('.lbl small');
+  const big = el.querySelector('.lbl');
+  if(cls==='active'){ el.classList.add('active'); el.querySelector('.ic').textContent='🔒'; }
+  else if(cls==='done'){ el.classList.add('done'); el.querySelector('.ic').textContent='🔓'; }
+}
+
+function refreshStatus(){
+  attemptsEl.textContent = state.attempts;
+  solvedEl.textContent = state.solved.filter(Boolean).length;
+  if(state.ended){ liveStatus.textContent='Deploy liberado 🎉'; }
+  else if(!state.started){ liveStatus.textContent='Aguardando início…'; }
+  else if(state.running){ liveStatus.textContent='Em andamento…'; }
+  else { liveStatus.textContent='Pausado'; }
+}
+
+// ---- Timer ----
+let timerInt=null;
+function startTimer(){
+  if(state.ended) return;
+  if(!state.started){ state.started=true; state.startTs=Date.now(); }
+  state.running=true;
+  timerEl.classList.add('running'); timerEl.classList.remove('done');
+  timerBtn.textContent='Pausar';
+  timerBtn.classList.remove('primary'); timerBtn.classList.add('ghost');
+  if(timerInt) clearInterval(timerInt);
+  timerInt=setInterval(tick,250);
+  refreshStatus();
+}
+function pauseTimer(){
+  state.running=false;
+  timerEl.classList.remove('running');
+  timerBtn.textContent='Retomar';
+  timerBtn.classList.add('primary'); timerBtn.classList.remove('ghost');
+  if(timerInt){ clearInterval(timerInt); timerInt=null; }
+  refreshStatus();
+}
+function tick(){
+  if(!state.running) return;
+  state.remaining = Math.max(0, DURATION - Math.floor((Date.now()-state.startTs)/1000));
+  timerTxt.textContent = fmt(state.remaining);
+  if(state.remaining<=0){
+    state.remaining=0; timerTxt.textContent='00:00';
+    timerEl.classList.add('done'); timerEl.classList.remove('running');
+    pauseTimer();
+    // tempo esgotado: não impede o jogo, mas sinaliza
+    liveStatus.textContent='Tempo esgotado — continue destravando!';
+  }
+}
+timerBtn.addEventListener('click',()=>{ if(state.ended) return; state.running?pauseTimer():startTimer(); });
+
+// ---- Renderização do incidente ----
+function renderIncident(){
+  const inc = INCIDENTS[state.current];
+  const optsHtml = inc.options.map((o,idx)=>`
+    <button class="opt" data-i="${idx}" aria-label="Opção ${idx+1}: ${o.role} com ${o.res}">
+      <span class="pick">${idx+1}</span>
+      <span class="body">
+        <span class="role">${o.role} <span class="plus">+</span> <span class="res">${o.res}</span></span>
+        <span class="desc">${o.desc}</span>
+      </span>
+    </button>`).join('');
+
+  incidentArea.innerHTML = `
+    <article class="incident" id="incidentCard">
+      <div class="incident-head">
+        <div class="num">${inc.num}</div>
+        <div class="ttl"><small>Cadeado ${inc.num}</small>${inc.title}</div>
+        <span class="sev">${inc.sev}</span>
+      </div>
+      <div class="incident-body">
+        <p class="ev-label">Evidência do incidente</p>
+        <div class="term">
+          <div class="term-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span><span class="fname">incident-${inc.num}.log</span></div>
+          <pre class="term-code">${inc.evidence}</pre>
+        </div>
+        <p class="question"><span class="ic">▸</span> ${inc.question}</p>
+        <div class="hint-bar"><span class="hi">💡</span><span>Clique na combinação de <b>Especialista + Recurso</b> que ataca a <b>causa raiz</b>. Errar custa tentativas — mas libera uma dica.</span></div>
+        <div class="options" id="options">${optsHtml}</div>
+        <div class="feedback" id="feedback"></div>
+        <div class="diagnosis" id="diagnosis">
+          <h3><span class="check">✓</span>${inc.diagnosisTitle}</h3>
+          ${inc.diagnosis.map(p=>`<p>${p}</p>`).join('')}
+          <div class="next-row">
+            <button class="btn emerald" id="nextBtn">${inc.nextLabel}</button>
+          </div>
+        </div>
+      </div>
+    </article>`;
+
+  // marca opções já erradas neste cadeado
+  state.wrongPicks.forEach(i=>{
+    const el = incidentArea.querySelector(`.opt[data-i="${i}"]`);
+    if(el){ el.classList.add('used-wrong'); el.disabled=true; }
+  });
+
+  // se já resolvido (voltando), mostra diagnóstico
+  if(state.solved[state.current]){
+    showDiagnosisOnly();
+  }
+
+  // listeners das opções
+  incidentArea.querySelectorAll('.opt').forEach(btn=>{
+    btn.addEventListener('click',()=>onPick(parseInt(btn.dataset.i,10)));
+  });
+
+  const nb = document.getElementById('nextBtn');
+  if(nb) nb.addEventListener('click', onNext);
+}
+
+function onPick(i){
+  if(state.ended) return;
+  if(state.solved[state.current]) return;
+  if(state.wrongPicks.has(i)) return;
+
+  const inc = INCIDENTS[state.current];
+  const opt = inc.options[i];
+  const fb = document.getElementById('feedback');
+  const card = document.querySelector(`.opt[data-i="${i}"]`);
+
+  state.attempts++;
+  state.lockAttempts[state.current]++;
+  refreshStatus();
+
+  if(!opt.correct){
+    state.wrongs++;
+    state.wrongPicks.add(i);
+    state.lockWrongPicks[state.current].push(i);
+    card.classList.add('wrong');
+    setTimeout(()=>card.classList.remove('wrong'),450);
+    card.classList.add('used-wrong');
+    card.disabled = true;
+    fb.className='feedback err show';
+    fb.innerHTML = `<div class="t">❌ Combinação incorreta</div><div><b>${opt.role} + ${opt.res}:</b> ${opt.hintErr}</div>`;
+    return;
+  }
+
+  // acerto
+  card.classList.add('right');
+  state.solved[state.current]=true;
+  setLockState(state.current,'done');
+  fb.className='feedback ok show';
+  fb.innerHTML = `<div class="t">✓ Cadeado ${inc.num} destravado!</div><div>Causa raiz tratada. Reveja o diagnóstico arquitetural antes de avançar.</div>`;
+  document.getElementById('diagnosis').classList.add('show');
+  document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
+  refreshStatus();
+}
+
+function showDiagnosisOnly(){
+  document.getElementById('diagnosis').classList.add('show');
+  document.querySelectorAll('.opt').forEach(b=>{
+    b.disabled=true;
+    const i=parseInt(b.dataset.i,10);
+    if(inc_options_correct(i)) b.classList.add('right');
+  });
+}
+function inc_options_correct(i){ return INCIDENTS[state.current].options[i].correct; }
+
+function onNext(){
+  if(state.current < TOTAL_LOCKS-1){
+    state.current++;
+    state.wrongPicks = new Set();
+    // atualiza destaque do cadeado ativo
+    for(let k=0;k<TOTAL_LOCKS;k++){
+      setLockState(k, state.solved[k]?'done':(k===state.current?'active':''));
+    }
+    renderIncident();
+    incidentArea.scrollIntoView({behavior:'smooth',block:'start'});
+  } else {
+    finishMission();
+  }
+}
+
+// ---- Vitória ----
+function finishMission(){
+  state.ended=true;
+  state.running=false;
+  if(timerInt){ clearInterval(timerInt); timerInt=null; }
+  const elapsed = DURATION - state.remaining;
+  state.elapsedAtEnd = elapsed;
+  timerEl.classList.add('done'); timerEl.classList.remove('running');
+  timerBtn.disabled=true; timerBtn.textContent='Concluído';
+
+  document.getElementById('incidentCard')?.remove();
+  victory.classList.add('show');
+
+  document.getElementById('vTime').textContent = fmt(elapsed);
+  document.getElementById('vAttempts').textContent = state.attempts;
+
+  // eficiência: 4 acertos em quantas tentativas. 100% se 4 tentativas (1 por cadeado).
+  const eff = state.attempts>0 ? Math.round((4/state.attempts)*100) : 0;
+  let effTxt = eff+'%';
+  if(eff===100) effTxt='100% · Perfeito';
+  else if(eff>=75) effTxt=eff+'% · Ótimo';
+  else if(eff>=50) effTxt=eff+'% · Bom';
+  else effTxt=eff+'% · A revisar';
+  document.getElementById('vEff').textContent = effTxt;
+
+  for(let k=0;k<TOTAL_LOCKS;k++) setLockState(k,'done');
+  refreshStatus();
+  victory.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ---- Reiniciar ----
+document.getElementById('restartBtn').addEventListener('click',()=>{
+  state = { current:0, solved:[false,false,false,false], attempts:0, wrongs:0, started:false, running:false, ended:false, remaining:DURATION, startTs:0, elapsedAtEnd:0, wrongPicks:new Set(), lockWrongPicks:[[],[],[],[]], lockAttempts:[0,0,0,0] };
+  timerTxt.textContent='10:00';
+  timerEl.classList.remove('running','done');
+  timerBtn.disabled=false; timerBtn.textContent='Iniciar'; timerBtn.classList.add('primary'); timerBtn.classList.remove('ghost');
+  if(timerInt){ clearInterval(timerInt); timerInt=null; }
+  for(let k=0;k<TOTAL_LOCKS;k++) setLockState(k, k===0?'active':'');
+  victory.classList.remove('show');
+  renderIncident();
+  refreshStatus();
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+
+// ---- Init ----
+renderIncident();
+refreshStatus();
+</script>
+</body>
+</html>
